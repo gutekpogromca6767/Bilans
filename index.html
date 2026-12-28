@@ -32,6 +32,8 @@ summary{cursor:pointer;padding:3px 0}
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 td,th{padding:7px 0;border-top:1px solid var(--ln);text-align:left}
 td+td,th+th{text-align:right}
+td .x{width:auto;min-width:34px;margin-left:8px;padding:4px 8px;border-color:var(--ln);color:var(--no)}
+td+td+td,th+th+th{width:1%;white-space:nowrap}
 th{color:var(--mu);font-weight:400;border:0}
 #cofnij{margin-top:8px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
@@ -70,7 +72,7 @@ th{color:var(--mu);font-weight:400;border:0}
 <button id="nowy">Zakończ tydzień i zapisz</button>
 <button id="cofnij" hidden>Cofnij</button>
 <div class="c" style="margin-top:10px"><b>Historia tygodni</b>
-<table><thead><tr><th>Pon – niedz</th><th>Zarobek</th></tr></thead><tbody id="historia"></tbody></table>
+<table><thead><tr><th>Pon – niedz</th><th>Zarobek</th><th></th></tr></thead><tbody id="historia"></tbody></table>
 <small id="stan"></small></div>
 </main>
 <script>
@@ -89,7 +91,7 @@ function wynik(){
 function licz(){
   for(const [b,net,p] of [['uber','uberN','ratU'],['bolt','boltN','ratB']])$(b).placeholder=document.activeElement===$(b)?'':n(net)&&n(p)>0?(Math.round(n(net)/n(p)*10000)/100).toFixed(2).replace('.',','):'0';
   const w=wynik();
-  $('zostaje').textContent=zl(w.z);$('zostaje').className=w.z<0?'no':'';
+  $('zostaje').textContent=zl(w.wyplata);$('zostaje').className=w.wyplata<0?'no':'';
   $('obrot').textContent=zl(w.brutto);$('netto').textContent=zl(w.netto);
   $('lp').textContent='Skarbówka '+n('stawka')+'% brutto';
   $('proc').textContent='− '+zl(w.skarb);
@@ -126,8 +128,14 @@ function rysuj(){
     const a=new Date(k+'T12:00'),b=new Date(a);b.setDate(a.getDate()+6);
     const tr=t.insertRow();tr.insertCell().textContent=dm(a)+' – '+dm(b)+'.'+b.getFullYear();
     tr.insertCell().textContent=zl(Number(hist[k])||0);
+    const x=document.createElement('button');x.className='x';x.textContent='×';x.setAttribute('aria-label','Usuń tydzień');
+    x.addEventListener('click',()=>{
+      if(!x.dataset.pewny){x.dataset.pewny='1';x.textContent='Usuń?';setTimeout(()=>{delete x.dataset.pewny;x.textContent='×'},3000);return}
+      delete hist[k];pisz(HK,hist);chmura(k);cofka=null;$('cofnij').hidden=true;$('stan').textContent='';rysuj();
+    });
+    tr.insertCell().appendChild(x);
   }
-  if(!t.rows.length){const c=t.insertRow().insertCell();c.colSpan=2;c.textContent='Jeszcze pusto'}
+  if(!t.rows.length){const c=t.insertRow().insertCell();c.colSpan=3;c.textContent='Jeszcze pusto'}
 }
 async function chmura(k){
   if(!kol)return;
