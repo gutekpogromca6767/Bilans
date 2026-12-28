@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bilans</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Bilans">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#000000">
+<link rel="apple-touch-icon" href="ikona.png">
+<style>
+:root{--bg:#000;--card:#141615;--tx:#f4f6f5;--mu:#98a19c;--ln:#2b302d;--ok:#2fd47a;--no:#ff7b7b}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.35 system-ui,sans-serif}
+main{max-width:460px;margin:auto;padding:12px 14px}
+h1{font-size:24px;margin:2px 0 10px;color:var(--ok)}
+.c{background:var(--card);border-radius:18px;padding:14px;margin-bottom:10px}
+#zostaje{font-size:44px;font-weight:700;color:var(--ok);font-variant-numeric:tabular-nums}
+#zostaje.no{color:var(--no)}
+small{color:var(--mu)}
+.pasek{height:10px;border-radius:5px;background:var(--ln);overflow:hidden;margin:8px 0 6px}
+#postep{height:100%;width:0;background:var(--ok)}
+.pola{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.pola label{display:block;background:var(--card);border-radius:16px;padding:10px 12px;color:var(--mu);font-size:14px}
+.pola input{display:block;width:100%;border:0;background:none;text-align:left;padding:2px 0 0;font-size:26px;font-weight:600}
+.pola{margin-bottom:10px}
+label,.r{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:5px 0}
+.r{font-variant-numeric:tabular-nums}
+input{width:120px;box-sizing:border-box;font:inherit;text-align:right;padding:8px;border:1px solid var(--ln);border-radius:9px;background:var(--bg);color:var(--tx)}
+button{font:inherit;width:100%;padding:12px;border-radius:14px;border:1px solid var(--ok);background:none;color:var(--ok)}
+summary{cursor:pointer;padding:3px 0}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+td,th{padding:7px 0;border-top:1px solid var(--ln);text-align:left}
+td+td,th+th{text-align:right}
+th{color:var(--mu);font-weight:400;border:0}
+#cofnij{margin-top:8px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<h1>Bilans tygodnia</h1>
+<div class="c"><small>Zostaje dla Ciebie</small><div id="zostaje">–</div><div class="pasek"><div id="postep"></div></div><small id="info"></small></div>
+<div class="pola">
+<label>Uber netto<input id="uberN" inputmode="decimal" placeholder="0"></label>
+<label>Uber brutto<input id="uber" inputmode="decimal" placeholder="0"></label>
+<label>Bolt netto<input id="boltN" inputmode="decimal" placeholder="0"></label>
+<label>Bolt brutto<input id="bolt" inputmode="decimal" placeholder="0"></label>
+<label>Gotówka<input id="gotowka" inputmode="decimal" placeholder="0"></label>
+</div>
+<details class="c"><summary>Szczegóły wyliczenia</summary>
+<div class="r"><span>Brutto razem</span><span id="obrot"></span></div>
+<div class="r"><span>Netto z aplikacji</span><span id="netto"></span></div>
+<div class="r"><span id="lp">Skarbówka 9% brutto</span><span id="proc"></span></div>
+<div class="r"><span>Auto / wynajem</span><span id="o_wynajem"></span></div>
+<div class="r"><span>1/4 ZUS</span><span id="o_zus"></span></div>
+<div class="r"><span>Rozliczenie</span><span id="o_partner"></span></div>
+<div class="r"><span>Zarobione</span><span id="zarob"></span></div>
+<div class="r"><span>Gotówka</span><span id="o_gotowka"></span></div>
+<div class="r"><b>Wypłata</b><span id="przelew"></span></div>
+</details>
+<details class="c"><summary>Stałe opłaty (tygodniowo)</summary>
+<label>Skarbówka (% od brutto)<input id="stawka" inputmode="decimal" value="9"></label>
+<label style="display:none">Uber: netto to % brutto<input id="ratU" inputmode="decimal" value="98,37"></label>
+<label style="display:none">Bolt: netto to % brutto<input id="ratB" inputmode="decimal" value="72,13"></label>
+<div class="r"><span>Wynajem (zł)</span><span style="display:flex;gap:6px"><select id="dni" aria-label="Liczba dni wynajmu" style="font:inherit;padding:8px;border:1px solid var(--ln);border-radius:9px;background:var(--bg);color:var(--tx)"><option value="1">1 dzień</option><option value="2">2 dni</option><option value="3">3 dni</option><option value="4">4 dni</option><option value="5">5 dni</option><option value="6">6 dni</option><option value="7" selected>7 dni</option></select><input id="wynajem" inputmode="decimal" value="750" style="display:none"><b id="cena_dni" style="box-sizing:border-box;width:80px;padding:8px;border:1px solid var(--ln);border-radius:9px;background:var(--bg);text-align:right"></b></span></div>
+<label>Rozliczenie (zł)<input id="partner" inputmode="decimal" value="55"></label>
+<label>ZUS (zł)<input id="zus" inputmode="decimal" value="35"></label>
+</details>
+<button id="nowy">Zakończ tydzień i zapisz</button>
+<button id="cofnij" hidden>Cofnij</button>
+<div class="c" style="margin-top:10px"><b>Historia tygodni</b>
+<table><thead><tr><th>Pon – niedz</th><th>Zarobek</th></tr></thead><tbody id="historia"></tbody></table>
+<small id="stan"></small></div>
+</main>
+<script>
+const ids=['ratU','ratB','uber','bolt','uberN','boltN','gotowka','stawka','dni','wynajem','partner','zus'],$=i=>document.getElementById(i),KEY='kierowca';
+const n=i=>parseFloat($(i).value.replace(/\s/g,'').replace(',','.'))||0;
+const zl=v=>v.toLocaleString('pl-PL',{minimumFractionDigits:2,maximumFractionDigits:2})+' zł';
+function wynik(){
+  const auto=(b,net,p)=>$(b).value.trim()?n(b):(n(p)>0?Math.round(n(net)/n(p)*10000)/100:0);
+  const brutto=auto('uber','uberN','ratU')+auto('bolt','boltN','ratB'),netto=n('uberN')+n('boltN');
+  const skarb=Math.round(brutto*n('stawka'))/100;
+  const auto7=Math.round(n('wynajem')*n('dni')/7*100)/100;
+  const stale=auto7+n('partner')+n('zus');
+  const zarob=Math.round((netto-skarb-stale)*100)/100;
+  return {auto7,brutto,netto,skarb,stale,zarob,wyplata:zarob-n('gotowka'),z:zarob};
+}
+function licz(){
+  for(const [b,net,p] of [['uber','uberN','ratU'],['bolt','boltN','ratB']])$(b).placeholder=document.activeElement===$(b)?'':n(net)&&n(p)>0?(Math.round(n(net)/n(p)*10000)/100).toFixed(2).replace('.',','):'0';
+  const w=wynik();
+  $('zostaje').textContent=zl(w.z);$('zostaje').className=w.z<0?'no':'';
+  $('obrot').textContent=zl(w.brutto);$('netto').textContent=zl(w.netto);
+  $('lp').textContent='Skarbówka '+n('stawka')+'% brutto';
+  $('proc').textContent='− '+zl(w.skarb);
+  for(const k of ['wynajem','partner','zus','gotowka'])$('o_'+k).textContent='− '+zl(k==='wynajem'?w.auto7:n(k));
+  $('cena_dni').textContent=String(w.auto7).replace('.',',');
+  $('zarob').textContent=zl(w.zarob);$('przelew').textContent=zl(w.wyplata);
+  const wplywy=w.netto,koszty=wplywy-w.z;
+  $('postep').style.width=(koszty>0?Math.min(100,wplywy/koszty*100):100)+'%';
+  $('info').textContent=w.z<0?'Do wyjścia na zero brakuje '+zl(-w.z):'Koszty pokryte';
+}
+function zapisz(){try{localStorage.setItem(KEY,JSON.stringify(Object.fromEntries(ids.map(i=>[i,$(i).value]))))}catch(e){}}
+function start(d){
+  let s={};try{s=JSON.parse(localStorage.getItem(KEY))||{}}catch(e){}
+  Object.assign(s,d||{});
+  for(const i of ids)if(typeof s[i]==='string')$(i).value=s[i];
+  // usuwa brutto wpisane wcześniej na sztywno, żeby liczyło się z netto
+  if($('bolt').value==='359,39')$('bolt').value='';
+  if(['68,22','68,64'].includes($('ratB').value))$('ratB').value='68,2212';
+  zapisz();
+  licz();rysuj();
+}
+for(const i of ids)$(i).addEventListener('input',()=>{licz();zapisz()});
+$('dni').addEventListener('change',()=>{licz();zapisz()});
+const KWOTY=['uber','bolt','uberN','boltN','gotowka'],HK='kierowca-historia',OK='kierowca-od';
+const czytaj=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
+const pisz=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+let hist=czytaj(HK,{}),kol=null,cofka=null;
+function poniedzialek(d){const x=new Date(d);x.setHours(12,0,0,0);x.setDate(x.getDate()-(x.getDay()+6)%7);return x}
+const klucz=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const dm=d=>d.toLocaleDateString('pl-PL',{day:'2-digit',month:'2-digit'});
+function rysuj(){
+  const t=$('historia');t.textContent='';
+  for(const k of Object.keys(hist).sort().reverse()){
+    const a=new Date(k+'T12:00'),b=new Date(a);b.setDate(a.getDate()+6);
+    const tr=t.insertRow();tr.insertCell().textContent=dm(a)+' – '+dm(b)+'.'+b.getFullYear();
+    tr.insertCell().textContent=zl(Number(hist[k])||0);
+  }
+  if(!t.rows.length){const c=t.insertRow().insertCell();c.colSpan=2;c.textContent='Jeszcze pusto'}
+}
+async function chmura(k){
+  if(!kol)return;
+  try{k in hist?await kol.doc(k).set({z:hist[k]}):await kol.doc(k).delete()}
+  catch(e){$('stan').textContent='Zapisane tylko w tym telefonie.'}
+}
+for(const i of KWOTY)$(i).addEventListener('input',()=>{if(!czytaj(OK,null))pisz(OK,klucz(poniedzialek(new Date())))});
+$('nowy').addEventListener('click',()=>{
+  if(!KWOTY.some(i=>n(i))){$('stan').textContent='Najpierw wpisz kwoty.';return}
+  const k=czytaj(OK,null)||klucz(poniedzialek(new Date()));
+  const w=wynik(),z=w.z;
+  cofka={k,dni:$('dni').value,stare:hist[k],kwoty:KWOTY.map(i=>$(i).value)};
+  hist[k]=Math.round(z*100)/100;pisz(HK,hist);pisz(OK,null);chmura(k);
+  for(const i of KWOTY)$(i).value='';
+  $('dni').value='7';
+  licz();zapisz();rysuj();$('cofnij').hidden=false;$('stan').textContent='Tydzień zapisany.';
+});
+$('cofnij').addEventListener('click',()=>{
+  const {k,stare,kwoty,dni}=cofka;
+  $('dni').value=dni;
+  if(stare===undefined)delete hist[k];else hist[k]=stare;
+  pisz(HK,hist);pisz(OK,k);chmura(k);
+  KWOTY.forEach((i,x)=>$(i).value=kwoty[x]);
+  licz();zapisz();rysuj();$('cofnij').hidden=true;$('stan').textContent='';
+});
+(async()=>{
+  try{
+    const db=await window.claude?.use?.('db'),user=await window.claude?.use?.('user');
+    const id=await user?.id?.();
+    if(!db||!id)return;
+    const c=db.collection('data/users/'+id),snap=await c.get();
+    const zdalne={};for(const d of snap.docs)zdalne[d.id]=d.data().z;
+    const tylkoTu=Object.keys(hist).filter(k=>!(k in zdalne));
+    hist={...hist,...zdalne};kol=c;pisz(HK,hist);rysuj();
+    for(const k of tylkoTu)await chmura(k);
+  }catch(e){}
+})();
+window.claude?.hot?.snapshot(()=>Object.fromEntries(ids.map(i=>[i,$(i).value])));
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+</script>
+</body>
+</html>
