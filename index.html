@@ -35,7 +35,8 @@ td+td,th+th{text-align:right}
 td .x{width:auto;min-width:34px;margin-left:8px;padding:4px 8px;border-color:var(--ln);color:var(--no)}
 td+td+td,th+th+th{width:1%;white-space:nowrap}
 th{color:var(--mu);font-weight:400;border:0}
-#cofnij{margin-top:8px}
+#dzien{font:inherit;padding:8px;border:1px solid var(--ln);border-radius:9px;background:var(--bg);color:var(--tx)}
+#dodaj{margin-top:6px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -69,112 +70,97 @@ th{color:var(--mu);font-weight:400;border:0}
 <label>Rozliczenie (zł)<input id="partner" inputmode="decimal" value="55"></label>
 <label>ZUS (zł)<input id="zus" inputmode="decimal" value="35"></label>
 </details>
-<button id="nowy">Zakończ tydzień i zapisz</button>
-<button id="cofnij" hidden>Cofnij</button>
-<div class="c" style="margin-top:10px"><b>Historia tygodni</b>
-<table><thead><tr><th>Pon – niedz</th><th>Zarobek</th><th></th></tr></thead><tbody id="historia"></tbody></table>
-<small id="stan"></small></div>
+<div class="c">
+<div class="r"><span>Dzień</span><select id="dzien"></select></div>
+<button id="dodaj">Dodaj dniówkę</button>
+<small id="stan"></small>
+</div>
+<div class="c"><b>Ten tydzień <span id="zakres"></span></b>
+<table><thead><tr><th>Dzień</th><th>Netto</th><th></th></tr></thead><tbody id="dni_tab"></tbody></table></div>
 </main>
 <script>
-const ids=['ratU','ratB','uber','bolt','uberN','boltN','gotowka','stawka','dni','wynajem','partner','zus'],$=i=>document.getElementById(i),KEY='kierowca';
+const POLA=['uber','uberN','bolt','boltN','gotowka'],USTAW=['stawka','ratU','ratB','dni','wynajem','partner','zus'],ids=[...POLA,...USTAW];
+const $=i=>document.getElementById(i),KEY='kierowca',DK='kierowca-dni';
+const NAZWY=['Poniedziałek','Wtorek','Środa','Czwartek','Piątek','Sobota','Niedziela'];
 const n=i=>parseFloat($(i).value.replace(/\s/g,'').replace(',','.'))||0;
+const gr=v=>Math.round(v*100)/100;
 const zl=v=>v.toLocaleString('pl-PL',{minimumFractionDigits:2,maximumFractionDigits:2})+' zł';
-function wynik(){
-  const auto=(b,net,p)=>$(b).value.trim()?n(b):(n(p)>0?Math.round(n(net)/n(p)*10000)/100:0);
-  const brutto=auto('uber','uberN','ratU')+auto('bolt','boltN','ratB'),netto=n('uberN')+n('boltN');
-  const skarb=Math.round(brutto*n('stawka'))/100;
-  const auto7=Math.round(n('wynajem')*n('dni')/7*100)/100;
-  const stale=auto7+n('partner')+n('zus');
-  const zarob=Math.round((netto-skarb-stale)*100)/100;
-  return {auto7,brutto,netto,skarb,stale,zarob,wyplata:zarob-n('gotowka'),z:zarob};
-}
-function licz(){
-  for(const [b,net,p] of [['uber','uberN','ratU'],['bolt','boltN','ratB']])$(b).placeholder=document.activeElement===$(b)?'':n(net)&&n(p)>0?(Math.round(n(net)/n(p)*10000)/100).toFixed(2).replace('.',','):'0';
-  const w=wynik();
-  $('zostaje').textContent=zl(w.wyplata);$('zostaje').className=w.wyplata<0?'no':'';
-  $('obrot').textContent=zl(w.brutto);$('netto').textContent=zl(w.netto);
-  $('lp').textContent='Skarbówka '+n('stawka')+'% brutto';
-  $('proc').textContent='− '+zl(w.skarb);
-  for(const k of ['wynajem','partner','zus','gotowka'])$('o_'+k).textContent='− '+zl(k==='wynajem'?w.auto7:n(k));
-  $('cena_dni').textContent=String(w.auto7).replace('.',',');
-  $('zarob').textContent=zl(w.zarob);$('przelew').textContent=zl(w.wyplata);
-  const wplywy=w.netto,koszty=wplywy-w.z;
-  $('postep').style.width=(koszty>0?Math.min(100,wplywy/koszty*100):100)+'%';
-  $('info').textContent=w.z<0?'Do wyjścia na zero brakuje '+zl(-w.z):'Koszty pokryte';
-}
-function zapisz(){try{localStorage.setItem(KEY,JSON.stringify(Object.fromEntries(ids.map(i=>[i,$(i).value]))))}catch(e){}}
-function start(d){
-  let s={};try{s=JSON.parse(localStorage.getItem(KEY))||{}}catch(e){}
-  Object.assign(s,d||{});
-  for(const i of ids)if(typeof s[i]==='string')$(i).value=s[i];
-  // usuwa brutto wpisane wcześniej na sztywno, żeby liczyło się z netto
-  if($('bolt').value==='359,39')$('bolt').value='';
-  if(['68,22','68,64'].includes($('ratB').value))$('ratB').value='68,2212';
-  zapisz();
-  licz();rysuj();
-}
-for(const i of ids)$(i).addEventListener('input',()=>{licz();zapisz()});
-$('dni').addEventListener('change',()=>{licz();zapisz()});
-const KWOTY=['uber','bolt','uberN','boltN','gotowka'],HK='kierowca-historia',OK='kierowca-od';
 const czytaj=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
-const pisz=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
-let hist=czytaj(HK,{}),kol=null,cofka=null;
-function poniedzialek(d){const x=new Date(d);x.setHours(12,0,0,0);x.setDate(x.getDate()-(x.getDay()+6)%7);return x}
+const pisz=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}};
+let wpisy=czytaj(DK,{}),tydzien='';
 const klucz=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const dm=d=>d.toLocaleDateString('pl-PL',{day:'2-digit',month:'2-digit'});
+// przed 4:00 liczy się jeszcze poprzedni dzień
+const teraz=()=>new Date(Date.now()-4*3600*1000);
+function dniTygodnia(){
+  const p=teraz();p.setHours(12,0,0,0);p.setDate(p.getDate()-(p.getDay()+6)%7);
+  return NAZWY.map((nazwa,i)=>{const d=new Date(p);d.setDate(p.getDate()+i);return {nazwa,d,k:klucz(d)}});
+}
+const brutto=(b,net,p)=>$(b).value.trim()?n(b):(n(p)>0?gr(n(net)/n(p)*100):0);
+function licz(){
+  for(const [b,net,p] of [['uber','uberN','ratU'],['bolt','boltN','ratB']])
+    $(b).placeholder=document.activeElement===$(b)?'':n(net)&&n(p)>0?brutto(b,net,p).toFixed(2).replace('.',','):'0';
+  const t={n:0,b:0,g:0};
+  for(const {k} of dniTygodnia()){const w=wpisy[k];if(w){t.n+=w.n;t.b+=w.b;t.g+=w.g}}
+  const skarb=Math.round(gr(t.b)*n('stawka'))/100,wynajem=gr(n('wynajem')*n('dni')/7);
+  const zarob=gr(t.n-skarb-wynajem-n('partner')-n('zus')),wyplata=gr(zarob-t.g);
+  $('zostaje').textContent=zl(wyplata);$('zostaje').className=wyplata<0?'no':'';
+  $('obrot').textContent=zl(t.b);$('netto').textContent=zl(t.n);
+  $('lp').textContent='Skarbówka '+n('stawka')+'% brutto';
+  $('proc').textContent='− '+zl(skarb);
+  $('o_wynajem').textContent='− '+zl(wynajem);
+  $('o_partner').textContent='− '+zl(n('partner'));
+  $('o_zus').textContent='− '+zl(n('zus'));
+  $('o_gotowka').textContent='− '+zl(t.g);
+  $('zarob').textContent=zl(zarob);$('przelew').textContent=zl(wyplata);
+  $('cena_dni').textContent=String(wynajem).replace('.',',');
+  const koszty=t.n-zarob;
+  $('postep').style.width=(koszty>0?Math.min(100,t.n/koszty*100):100)+'%';
+  $('info').textContent=zarob<0?'Do wyjścia na zero brakuje '+zl(-zarob):'Koszty pokryte';
+}
 function rysuj(){
-  const t=$('historia');t.textContent='';
-  for(const k of Object.keys(hist).sort().reverse()){
-    const a=new Date(k+'T12:00'),b=new Date(a);b.setDate(a.getDate()+6);
-    const tr=t.insertRow();tr.insertCell().textContent=dm(a)+' – '+dm(b)+'.'+b.getFullYear();
-    tr.insertCell().textContent=zl(Number(hist[k])||0);
-    const x=document.createElement('button');x.className='x';x.textContent='×';x.setAttribute('aria-label','Usuń tydzień');
-    x.addEventListener('click',()=>{
-      if(!x.dataset.pewny){x.dataset.pewny='1';x.textContent='Usuń?';setTimeout(()=>{delete x.dataset.pewny;x.textContent='×'},3000);return}
-      delete hist[k];pisz(HK,hist);chmura(k);cofka=null;$('cofnij').hidden=true;$('stan').textContent='';rysuj();
-    });
-    tr.insertCell().appendChild(x);
+  const dni=dniTygodnia(),dzis=klucz(teraz()),sel=$('dzien');
+  if(tydzien!==dni[0].k){
+    if(tydzien||czytaj(KEY+'-tydzien','')!==dni[0].k)$('dni').value='7';
+    tydzien=dni[0].k;pisz(KEY+'-tydzien',tydzien);
+    sel.textContent='';
+    for(const x of dni){const o=document.createElement('option');o.value=x.k;o.textContent=x.nazwa+' '+dm(x.d);sel.appendChild(o)}
+    sel.value=dzis;
   }
-  if(!t.rows.length){const c=t.insertRow().insertCell();c.colSpan=3;c.textContent='Jeszcze pusto'}
+  $('zakres').textContent=dm(dni[0].d)+' – '+dm(dni[6].d);
+  const t=$('dni_tab');t.textContent='';
+  for(const x of dni){
+    const tr=t.insertRow(),w=wpisy[x.k];
+    tr.insertCell().textContent=x.nazwa;
+    tr.insertCell().textContent=w?zl(w.n):'–';
+    const c=tr.insertCell();
+    if(!w)continue;
+    const u=document.createElement('button');u.className='x';u.textContent='×';u.setAttribute('aria-label','Usuń: '+x.nazwa);
+    u.addEventListener('click',()=>{
+      if(!u.dataset.pewny){u.dataset.pewny='1';u.textContent='Usuń?';setTimeout(()=>{delete u.dataset.pewny;u.textContent='×'},3000);return}
+      delete wpisy[x.k];pisz(DK,wpisy);$('stan').textContent='';odswiez();
+    });
+    c.appendChild(u);
+  }
 }
-async function chmura(k){
-  if(!kol)return;
-  try{k in hist?await kol.doc(k).set({z:hist[k]}):await kol.doc(k).delete()}
-  catch(e){$('stan').textContent='Zapisane tylko w tym telefonie.'}
-}
-for(const i of KWOTY)$(i).addEventListener('input',()=>{if(!czytaj(OK,null))pisz(OK,klucz(poniedzialek(new Date())))});
-$('nowy').addEventListener('click',()=>{
-  if(!KWOTY.some(i=>n(i))){$('stan').textContent='Najpierw wpisz kwoty.';return}
-  const k=czytaj(OK,null)||klucz(poniedzialek(new Date()));
-  const w=wynik(),z=w.z;
-  cofka={k,dni:$('dni').value,stare:hist[k],kwoty:KWOTY.map(i=>$(i).value)};
-  hist[k]=Math.round(z*100)/100;pisz(HK,hist);pisz(OK,null);chmura(k);
-  for(const i of KWOTY)$(i).value='';
-  $('dni').value='7';
-  licz();zapisz();rysuj();$('cofnij').hidden=false;$('stan').textContent='Tydzień zapisany.';
+const odswiez=()=>{rysuj();licz();zapisz()};
+function zapisz(){pisz(KEY,Object.fromEntries(ids.map(i=>[i,$(i).value])))}
+const s0=czytaj(KEY,{});
+for(const i of ids)if(typeof s0[i]==='string'&&s0[i]!=='')$(i).value=s0[i];else if(typeof s0[i]==='string'&&POLA.includes(i))$(i).value='';
+for(const i of ids)for(const e of ['input','change'])$(i).addEventListener(e,()=>{licz();zapisz()});
+for(const i of ['uber','bolt'])for(const e of ['focus','blur'])$(i).addEventListener(e,licz);
+$('dodaj').addEventListener('click',()=>{
+  if(!['uberN','boltN','gotowka'].some(i=>n(i))){$('stan').textContent='Najpierw wpisz kwotę netto.';return}
+  rysuj();
+  const k=$('dzien').value,w=wpisy[k]||{n:0,b:0,g:0};
+  wpisy[k]={n:gr(w.n+n('uberN')+n('boltN')),b:gr(w.b+brutto('uber','uberN','ratU')+brutto('bolt','boltN','ratB')),g:gr(w.g+n('gotowka'))};
+  const ok=pisz(DK,wpisy);
+  for(const i of POLA)$(i).value='';
+  $('stan').textContent=ok?'Dodano: '+$('dzien').selectedOptions?.[0]?.textContent:'Nie udało się zapisać w telefonie.';
+  odswiez();
 });
-$('cofnij').addEventListener('click',()=>{
-  const {k,stare,kwoty,dni}=cofka;
-  $('dni').value=dni;
-  if(stare===undefined)delete hist[k];else hist[k]=stare;
-  pisz(HK,hist);pisz(OK,k);chmura(k);
-  KWOTY.forEach((i,x)=>$(i).value=kwoty[x]);
-  licz();zapisz();rysuj();$('cofnij').hidden=true;$('stan').textContent='';
-});
-(async()=>{
-  try{
-    const db=await window.claude?.use?.('db'),user=await window.claude?.use?.('user');
-    const id=await user?.id?.();
-    if(!db||!id)return;
-    const c=db.collection('data/users/'+id),snap=await c.get();
-    const zdalne={};for(const d of snap.docs)zdalne[d.id]=d.data().z;
-    const tylkoTu=Object.keys(hist).filter(k=>!(k in zdalne));
-    hist={...hist,...zdalne};kol=c;pisz(HK,hist);rysuj();
-    for(const k of tylkoTu)await chmura(k);
-  }catch(e){}
-})();
-window.claude?.hot?.snapshot(()=>Object.fromEntries(ids.map(i=>[i,$(i).value])));
-window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){tydzien='';odswiez()}});
+odswiez();
 </script>
 </body>
 </html>
