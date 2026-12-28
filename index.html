@@ -32,6 +32,9 @@ summary{cursor:pointer;padding:3px 0}
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 td,th{padding:7px 0;border-top:1px solid var(--ln);text-align:left}
 td+td,th+th{text-align:right}
+tr.szcz td{color:var(--mu);font-size:14px;padding:4px 0;border:0}
+tr.kreska td{border-top:1px solid var(--mu)}
+tr.suma td{color:var(--tx);font-weight:700}
 td .x{width:auto;min-width:34px;margin-left:8px;padding:4px 8px;border-color:var(--ln);color:var(--no)}
 td+td+td,th+th+th{width:1%;white-space:nowrap}
 th{color:var(--mu);font-weight:400;border:0}
@@ -77,6 +80,8 @@ th{color:var(--mu);font-weight:400;border:0}
 </div>
 <div class="c"><b>Ten tydzień <span id="zakres"></span></b>
 <table><thead><tr><th>Dzień</th><th>Netto</th><th></th></tr></thead><tbody id="dni_tab"></tbody></table></div>
+<div class="c"><b>Historia tygodni</b>
+<table><thead><tr><th>Pon – niedz</th><th>Zarobek</th><th></th></tr></thead><tbody id="historia"></tbody></table></div>
 </main>
 <script>
 const POLA=['uber','uberN','bolt','boltN','gotowka'],USTAW=['stawka','ratU','ratB','dni','wynajem','partner','zus'],ids=[...POLA,...USTAW];
@@ -92,11 +97,63 @@ const klucz=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+St
 const dm=d=>d.toLocaleDateString('pl-PL',{day:'2-digit',month:'2-digit'});
 // przed 4:00 liczy się jeszcze poprzedni dzień
 const teraz=()=>new Date(Date.now()-4*3600*1000);
+// tydzień zamknięty niedzielą: pokazujemy już następny
+const ZK='kierowca-zamkniete';
+const poniedzialek=()=>{const p=teraz();p.setHours(12,0,0,0);p.setDate(p.getDate()-(p.getDay()+6)%7);return p};
 function dniTygodnia(){
-  const p=teraz();p.setHours(12,0,0,0);p.setDate(p.getDate()-(p.getDay()+6)%7);
+  const p=poniedzialek();
+  if(czytaj(ZK,[]).includes(klucz(p)))p.setDate(p.getDate()+7);
   return NAZWY.map((nazwa,i)=>{const d=new Date(p);d.setDate(p.getDate()+i);return {nazwa,d,k:klucz(d)}});
 }
 const brutto=(b,net,p)=>$(b).value.trim()?n(b):(n(p)>0?gr(n(net)/n(p)*100):0);
+// podsumowania: HK ze starej wersji, TK liczone z dniówek
+const HK='kierowca-historia',TK='kierowca-tyg';
+function historia(zarob){
+  const tyg=czytaj(TK,{}),stare=czytaj(HK,{}),dni=dniTygodnia(),teraz_=dni[0].k;
+  if(dni.some(x=>wpisy[x.k]))tyg[teraz_]=zarob;else delete tyg[teraz_];
+  pisz(TK,tyg);
+  const razem={...stare,...tyg};
+  // bieżący tydzień pokazujemy dopiero po dodaniu niedzieli
+  if(!wpisy[dni[6].k])delete razem[teraz_];
+  const t=$('historia');t.textContent='';
+  const klucze=Object.keys(razem).sort().reverse();
+  if(!klucze.length){const c=t.insertRow().insertCell();c.colSpan=3;c.textContent='Jeszcze pusto';return}
+  for(const k of klucze){
+    const a=new Date(k+'T12:00'),b=new Date(a);b.setDate(a.getDate()+6);
+    const tr=t.insertRow();
+    const data=tr.insertCell();
+    data.textContent=(otwarte.has(k)?'▾ ':'▸ ')+dm(a)+' – '+dm(b)+'.'+b.getFullYear();
+    data.style.cursor='pointer';
+    data.addEventListener('click',()=>{otwarte.has(k)?otwarte.delete(k):otwarte.add(k);licz()});
+    tr.insertCell().textContent=zl(Number(razem[k])||0);
+    const c=tr.insertCell();
+    const szczegoly=otwarte.has(k)?()=>rozwin(t,k,Number(razem[k])||0):()=>{};
+    if(k===teraz_){szczegoly();continue}
+    const u=document.createElement('button');u.className='x';u.textContent='×';u.setAttribute('aria-label','Usuń tydzień');
+    u.addEventListener('click',()=>{
+      if(!u.dataset.pewny){u.dataset.pewny='1';u.textContent='Usuń?';setTimeout(()=>{delete u.dataset.pewny;u.textContent='×'},3000);return}
+      for(const key of [HK,TK]){const h=czytaj(key,{});delete h[k];pisz(key,h)}
+      for(const d of dniOd(k))delete wpisy[d.k];
+      pisz(DK,wpisy);pisz(ZK,czytaj(ZK,[]).filter(x=>x!==k));otwarte.delete(k);
+      $('stan').textContent='Tydzień usunięty.';odswiez();
+    });
+    c.appendChild(u);
+    szczegoly();
+  }
+}
+const otwarte=new Set();
+const dniOd=k=>NAZWY.map((nazwa,i)=>{const d=new Date(k+'T12:00');d.setDate(d.getDate()+i);return {nazwa,k:klucz(d)}});
+function rozwin(t,k,zarob){
+  const wiersz=(opis,kwota,klasa)=>{const tr=t.insertRow();tr.className=klasa||'szcz';tr.insertCell().textContent=opis;tr.insertCell().textContent=kwota;tr.insertCell()};
+  const jest=dniOd(k).filter(d=>wpisy[d.k]);
+  if(!jest.length){wiersz('Brak zapisanych dniówek','');return}
+  let netto=0,gotowka=0;
+  for(const d of jest){const w=wpisy[d.k];netto+=w.n;gotowka+=w.g;wiersz(d.nazwa,zl(w.n))}
+  wiersz('Netto razem',zl(gr(netto)),'szcz kreska');
+  wiersz('Koszty','− '+zl(gr(netto-zarob)));
+  if(gotowka)wiersz('Gotówka','− '+zl(gr(gotowka)));
+  wiersz('Suma',zl(gr(zarob-gotowka)),'szcz suma');
+}
 function licz(){
   for(const [b,net,p] of [['uber','uberN','ratU'],['bolt','boltN','ratB']])
     $(b).placeholder=document.activeElement===$(b)?'':n(net)&&n(p)>0?brutto(b,net,p).toFixed(2).replace('.',','):'0';
@@ -117,6 +174,7 @@ function licz(){
   const koszty=t.n-zarob;
   $('postep').style.width=(koszty>0?Math.min(100,t.n/koszty*100):100)+'%';
   $('info').textContent=zarob<0?'Do wyjścia na zero brakuje '+zl(-zarob):'Koszty pokryte';
+  historia(zarob);
 }
 function rysuj(){
   const dni=dniTygodnia(),dzis=klucz(teraz()),sel=$('dzien');
@@ -125,7 +183,7 @@ function rysuj(){
     tydzien=dni[0].k;pisz(KEY+'-tydzien',tydzien);
     sel.textContent='';
     for(const x of dni){const o=document.createElement('option');o.value=x.k;o.textContent=x.nazwa+' '+dm(x.d);sel.appendChild(o)}
-    sel.value=dzis;
+    sel.value=dni.some(x=>x.k===dzis)?dzis:dni[0].k;
   }
   $('zakres').textContent=dm(dni[0].d)+' – '+dm(dni[6].d);
   const t=$('dni_tab');t.textContent='';
@@ -157,6 +215,12 @@ $('dodaj').addEventListener('click',()=>{
   const ok=pisz(DK,wpisy);
   for(const i of POLA)$(i).value='';
   $('stan').textContent=ok?'Dodano: '+$('dzien').selectedOptions?.[0]?.textContent:'Nie udało się zapisać w telefonie.';
+  const dni=dniTygodnia();
+  if(ok&&k===dni[6].k){
+    licz(); // zapisuje podsumowanie w historii
+    pisz(ZK,[...czytaj(ZK,[]),dni[0].k]);
+    $('stan').textContent='Tydzień zamknięty i zapisany w historii.';
+  }
   odswiez();
 });
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){tydzien='';odswiez()}});
